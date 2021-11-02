@@ -710,10 +710,10 @@ PaError PaPulseAudio_Initialize( PaUtilHostApiRepresentation ** hostApi,
                                       PaUtil_DummyGetWriteAvailable );
 
     PaUtil_InitializeStreamInterface( &l_ptrPulseAudioHostApi->blockingStreamInterface,
-                                      PaPulseAudio_CloseStreamCb,
-                                      PaPulseAudio_StartStreamCb,
-                                      PaPulseAudio_StopStreamCb,
-                                      PaPulseAudio_AbortStreamCb,
+                                      PaPulseAudio_CloseStreamBlock,
+                                      PaPulseAudio_StartStreamBlock,
+                                      PaPulseAudio_StopStreamBlock,
+                                      PaPulseAudio_AbortStreamBlock,
                                       IsStreamStopped,
                                       IsStreamActive,
                                       GetStreamTime,
@@ -995,9 +995,6 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
     stream->outStream = NULL;
     stream->outBuffer = NULL;
     stream->inBuffer = NULL;
-    memset( &stream->outputRing,
-            0x00,
-            sizeof(PaUtilRingBuffer) );
     memset( &stream->inputRing,
             0x00,
             sizeof(PaUtilRingBuffer) );
@@ -1079,7 +1076,6 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
                                          stream );
 
         }
-
         else
         {
             PA_DEBUG( ("Portaudio %s: Can't alloc input stream!\n",
@@ -1194,24 +1190,25 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
                 pa_stream_set_write_callback( stream->outStream,
                                               PaPulseAudio_StreamPlaybackCb,
                                               stream );
+            } 
+            else 
+            {
+                stream->bufferAttr.fragsize = (uint32_t)-1;
+                stream->bufferAttr.maxlength = (uint32_t)-1;
+                stream->bufferAttr.minreq = (uint32_t)-1;
+                stream->bufferAttr.prebuf = (uint32_t)-1;
+                stream->bufferAttr.tlength = pa_usec_to_bytes( (pa_usec_t)(stream->latency * PA_USEC_PER_SEC), &stream->outSampleSpec );
+                if (pa_stream_connect_playback(stream->outStream, NULL, &stream->bufferAttr, PA_STREAM_ADJUST_LATENCY, NULL, NULL))
+                {
+                    PA_DEBUG( ("Portaudio %s: Can't connect playback!\n",
+                      __FUNCTION__) );
+                }
             }
         }
-
         else
         {
             PA_DEBUG( ("Portaudio %s: Can't alloc output stream!\n",
                       __FUNCTION__) );
-        }
-
-        if( !streamCallback )
-        {
-            result = PaPulseAudio_BlockingInitRingBuffer( stream,
-                                                          &stream->outputRing,
-                                                          stream->outputFrameSize * framesPerBuffer * 2 );
-            if( result != paNoError )
-            {
-                goto openstream_error;
-            }
         }
 
         stream->outDevice = outputParameters->device;

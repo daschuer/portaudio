@@ -58,6 +58,12 @@
     for blocking streams.
 */
 
+static void success_cb(pa_stream *s, int success, void *userdata)
+{
+    PaPulseAudio_Stream *l_ptrStream = (PaPulseAudio_Stream *) userdata;
+    pa_threaded_mainloop_signal( l_ptrStream->mainloop, 0 );
+}
+
 PaError PaPulseAudio_ReadStreamBlock( PaStream * s,
                                       void *buffer,
                                       unsigned long frames )
@@ -70,6 +76,7 @@ PaError PaPulseAudio_ReadStreamBlock( PaStream * s,
     uint8_t *l_ptrData = (uint8_t *) buffer;
     long l_lLength = (frames * l_ptrStream->inputFrameSize);
 
+    PaPulseAudio_Lock( l_ptrStream->mainloop );
     while( l_lLength > 0 )
     {
         PA_PULSEAUDIO_IS_ERROR(l_ptrStream, paStreamIsStopped)
@@ -92,6 +99,7 @@ PaError PaPulseAudio_ReadStreamBlock( PaStream * s,
             usleep(100);
         }
     }
+    PaPulseAudio_UnLock( l_ptrStream->mainloop );
     return paNoError;
 }
 
@@ -134,36 +142,19 @@ PaError PaPulseAudio_WriteStreamBlock( PaStream * s,
                                      PA_SEEK_RELATIVE );
 
             l_ptrOperation = pa_stream_update_timing_info( l_ptrStream->outStream,
-                                                           NULL,
-                                                           NULL );
-            PaPulseAudio_UnLock( l_ptrStream->mainloop );
-
-            l_iRet = 0;
-
-            if( l_ptrOperation == NULL )
-            {
-                return paInsufficientMemory;
-            }
-
-            while( pa_operation_get_state( l_ptrOperation ) == PA_OPERATION_RUNNING )
-            {
-                l_iRet ++;
-                PA_PULSEAUDIO_IS_ERROR( l_ptrStream, paStreamIsStopped )
-
-                /* As this shouldn never happen it's error if it does */
-                if( l_iRet >= 10000 )
-                {
-                    return paStreamIsStopped;
+                                                           &success_cb,
+                                                           l_ptrStream );
+            
+            if (l_ptrOperation) {
+                if (!pa_threaded_mainloop_in_thread( l_ptrStream->mainloop )) {
+                    while( pa_operation_get_state( l_ptrOperation ) == PA_OPERATION_RUNNING)
+                    {
+                        pa_threaded_mainloop_wait( l_ptrStream->mainloop );
+                    }
                 }
-
-                usleep(100);
+                pa_operation_unref( l_ptrOperation );
+                l_ptrOperation = NULL;
             }
-
-            PaPulseAudio_Lock( l_ptrStream->mainloop );
-
-            pa_operation_unref( l_ptrOperation );
-            l_ptrOperation = NULL;
-
             PaPulseAudio_UnLock( l_ptrStream->mainloop );
 
             l_ptrData += l_lWritable;
@@ -181,7 +172,6 @@ PaError PaPulseAudio_WriteStreamBlock( PaStream * s,
     }
     PaUtil_EndCpuLoadMeasurement( &l_ptrStream->cpuLoadMeasurer,
                                   frames );
-
     return paNoError;
 }
 
@@ -192,8 +182,7 @@ signed long PaPulseAudio_GetStreamReadAvailableBlock( PaStream * s )
 
     if( l_ptrStream->inStream == NULL )
     {
-        return 0;
-    }
+        return 0;    }
 
     return (PaUtil_GetRingBufferReadAvailable(&l_ptrStream->inputRing) /
             l_ptrStream->inputFrameSize);
@@ -211,6 +200,10 @@ signed long PaPulseAudio_GetStreamWriteAvailableBlock( PaStream * s )
         return 0;
     }
 
-    return (PaUtil_GetRingBufferWriteAvailable(&l_ptrStream->outputRing) /
-            l_ptrStream->outputFrameSize);
+    PaPulseAudio_Lock( l_ptrStream->mainloop );
+    long l_lWritable = pa_stream_writable_size( l_ptrStream->outStream )  /
+            l_ptrStream->outputFrameSize;
+    PaPulseAudio_UnLock( l_ptrStream->mainloop );
+
+    return l_lWritable;
 }
