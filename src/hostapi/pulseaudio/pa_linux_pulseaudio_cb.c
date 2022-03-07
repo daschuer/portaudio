@@ -493,6 +493,7 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
     PaPulseAudio_HostApiRepresentation *l_ptrPulseAudioHostApi = stream->hostapi;
     const char *l_strName = NULL;
     pa_operation *l_ptrOperation = NULL;
+    int l_iLoop = 0;
 
     pa_threaded_mainloop_lock( l_ptrPulseAudioHostApi->mainloop );
 
@@ -726,9 +727,18 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
                 break;
             }
 
+            l_iLoop ++;
+
+            if( l_iLoop >= 100)
+            {
+                PA_DEBUG( ("Portaudio %s: Can't connect streams!\n",
+                          __FUNCTION__) );
+                goto error;
+            }
+
             pa_threaded_mainloop_unlock( l_ptrPulseAudioHostApi->mainloop );
 
-            usleep(1000);
+            usleep(10000);
         }
 
     }
