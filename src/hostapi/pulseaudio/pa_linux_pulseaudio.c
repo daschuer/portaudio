@@ -895,8 +895,8 @@ PaError PaPulseAudio_BlockingInitRingBuffer( PaPulseAudio_Stream * stream,
                                              PaUtilRingBuffer * rbuf,
                                              int size )
 {
-    long l_lNumBytes = 4096 * size;
-    char *l_ptrBuffer = (char *) malloc(l_lNumBytes);
+    char *l_ptrBuffer = (char *) malloc(size);
+    PaError l_SResult = paNoError;
 
     if( l_ptrBuffer == NULL )
     {
@@ -905,12 +905,20 @@ PaError PaPulseAudio_BlockingInitRingBuffer( PaPulseAudio_Stream * stream,
 
     memset( l_ptrBuffer,
             0x00,
-            l_lNumBytes );
+            size );
 
-    return (PaError) PaUtil_InitializeRingBuffer( rbuf,
-                                                  1,
-                                                  l_lNumBytes,
-                                                  l_ptrBuffer );
+    l_SResult = PaUtil_InitializeRingBuffer( rbuf,
+                                             1,
+                                             size,
+                                             l_ptrBuffer );
+
+    if( l_SResult < paNoError )
+    {
+        free( l_ptrBuffer );
+        return paNotInitialized;
+    }
+
+    return paNoError;
 }
 
 /* see pa_hostapi.h for a list of validity guarantees made about OpenStream parameters */
@@ -1074,7 +1082,7 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
         {
             result = PaPulseAudio_BlockingInitRingBuffer( stream,
                                                           &stream->inputRing,
-                                                          stream->inputFrameSize );
+                                                          stream->inputFrameSize * framesPerBuffer * 2 );
             if( result != paNoError )
             {
                 goto openstream_error;
@@ -1189,7 +1197,7 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
         {
             result = PaPulseAudio_BlockingInitRingBuffer( stream,
                                                           &stream->outputRing,
-                                                          stream->outputFrameSize );
+                                                          stream->outputFrameSize * framesPerBuffer * 2 );
             if( result != paNoError )
             {
                 goto openstream_error;
