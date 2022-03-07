@@ -418,7 +418,6 @@ PaError PaPulseAudio_CloseStreamCb( PaStream * s )
          */
         pa_stream_cancel_write(stream->outStream);
         pa_stream_disconnect(stream->outStream);
-
         PaPulseAudio_UnLock(stream->mainloop);
     }
 
@@ -439,6 +438,7 @@ PaError PaPulseAudio_CloseStreamCb( PaStream * s )
     /* Wait for termination for both */
     while(!l_iLoop)
     {
+        PaPulseAudio_Lock( stream->mainloop );
         if( stream->inStream != NULL
             && pa_stream_get_state( stream->inStream ) == PA_STREAM_TERMINATED )
         {
@@ -449,7 +449,9 @@ PaError PaPulseAudio_CloseStreamCb( PaStream * s )
             stream->inBuffer = NULL;
 
         }
+        PaPulseAudio_UnLock( stream->mainloop );
 
+        PaPulseAudio_Lock( stream->mainloop );
         if( stream->outStream != NULL
             && pa_stream_get_state(stream->outStream) == PA_STREAM_TERMINATED )
         {
@@ -459,6 +461,7 @@ PaError PaPulseAudio_CloseStreamCb( PaStream * s )
             PaUtil_FreeMemory( stream->outBuffer );
             stream->outBuffer = NULL;
         }
+        PaPulseAudio_UnLock( stream->mainloop );
 
         if((stream->outStream == NULL
            && stream->inStream == NULL)
@@ -468,7 +471,7 @@ PaError PaPulseAudio_CloseStreamCb( PaStream * s )
         }
 
         l_iError ++;
-        usleep(100);
+        usleep(500);
     }
 
     PaUtil_TerminateBufferProcessor( &stream->bufferProcessor );
@@ -494,11 +497,10 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
     pa_operation *l_ptrOperation = NULL;
     int l_iLoop = 0;
 
-    PaPulseAudio_Lock( l_ptrPulseAudioHostApi->mainloop );
-
     /* Ready the processor */
     PaUtil_ResetBufferProcessor( &stream->bufferProcessor );
 
+    PaPulseAudio_Lock( l_ptrPulseAudioHostApi->mainloop );
     /* Adjust latencies if that is wanted
      * https://www.freedesktop.org/wiki/Software/PulseAudio/Documentation/Developer/Clients/LatencyControl/
      *
@@ -519,6 +521,7 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
     stream->bufferAttr.prebuf = (uint32_t)-1;
     stream->bufferAttr.minreq = (uint32_t)-1;
     stream->outputUnderflows = 0;
+    PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
 
     if( stream->outStream != NULL )
     {
@@ -532,10 +535,12 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
         if( pa_stream_get_state( stream->outStream ) == PA_STREAM_READY
             && pa_stream_is_corked( stream->outStream ) )
         {
-           l_ptrOperation = pa_stream_cork( stream->outStream,
+            PaPulseAudio_Lock( l_ptrPulseAudioHostApi->mainloop );
+            l_ptrOperation = pa_stream_cork( stream->outStream,
                                             0,
                                             PaPulseAudio_CorkSuccessCb,
                                             stream );
+            PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
 
             while( pa_operation_get_state( l_ptrOperation ) == PA_OPERATION_RUNNING)
             {
@@ -577,6 +582,8 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
 
             if(result == paNoError)
             {
+                PaPulseAudio_Lock( l_ptrPulseAudioHostApi->mainloop );
+
                 if ( ! pa_stream_connect_playback( stream->outStream,
                                                    l_strName,
                                                    &stream->bufferAttr,
@@ -602,6 +609,7 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
                               __FUNCTION__) );
                     goto startstreamcb_error;
                 }
+                PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
             }
             else
             {
@@ -648,6 +656,7 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
 
         if ( result == paNoError )
         {
+            PaPulseAudio_Lock( l_ptrPulseAudioHostApi->mainloop );
             /* Zero means success */
             if( ! pa_stream_connect_record( stream->inStream,
                                       l_strName,
@@ -674,6 +683,7 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
 
                 goto startstreamcb_error;
             }
+            PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
         }
         else
         {
@@ -681,8 +691,6 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
         }
 
     }
-
-    PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
 
     if( stream->outStream != NULL
         || stream->inStream != NULL )
@@ -692,10 +700,12 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
 
         while( 1 )
         {
-            PaPulseAudio_Lock( l_ptrPulseAudioHostApi->mainloop );
             if( stream->outStream != NULL )
             {
+                PaPulseAudio_Lock( l_ptrPulseAudioHostApi->mainloop );
                 l_SState = pa_stream_get_state( stream->outStream );
+                PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
+
                 if( PA_STREAM_READY == l_SState &&
                     !l_iPlaybackStreamStarted)
                 {
@@ -710,7 +720,10 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
 
             if( stream->inStream != NULL )
             {
+                PaPulseAudio_Lock( l_ptrPulseAudioHostApi->mainloop );
                 l_SState = pa_stream_get_state( stream->inStream );
+                PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
+
                 if( PA_STREAM_READY == l_SState &&
                     !l_iRecordStreamStarted)
                 {
@@ -740,8 +753,6 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
                 goto startstreamcb_error;
             }
 
-            PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
-
             usleep(10000);
         }
 
@@ -756,13 +767,14 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
     /* Make sure we pass no error on intialize */
     result = paNoError;
 
-    /* Allways unlock.. so we don't get locked */  
   startstreamcb_end:
-    PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
     return result;
 
   error:
   startstreamcb_error:
+    PA_DEBUG( ("Portaudio %s: Can't start audio!\n",
+              __FUNCTION__) );
+
     if( l_iPlaybackStreamStarted || l_iRecordStreamStarted )
     {
         PaPulseAudio_AbortStreamCb( stream );
