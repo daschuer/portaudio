@@ -2,7 +2,7 @@
  * PulseAudio host to play natively in Linux based systems without
  * ALSA emulation
  *
- * Copyright (c) 2014-2020 Tuukka Pasanen <tuukka.pasanen@ilmi.fi>
+ * Copyright (c) 2014-2022 Tuukka Pasanen <tuukka.pasanen@ilmi.fi>
  * Copyright (c) 2016 Sqweek
  *
  * Based on the Open Source API proposed by Ross Bencina
@@ -598,12 +598,14 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
                 }
                 else
                 {
-                    goto error;
+                    PA_DEBUG( ("Portaudio %s: Can't write audio!\n",
+                              __FUNCTION__) );
+                    goto startstreamcb_error;
                 }
             }
             else
             {
-                goto error;
+                goto startstreamcb_error;
             }
 
         }
@@ -667,12 +669,15 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
             }
             else
             {
-                goto error;
+                PA_DEBUG( ("Portaudio %s: Can't read audio!\n",
+                          __FUNCTION__) );
+
+                goto startstreamcb_error;
             }
         }
         else
         {
-            goto error;
+            goto startstreamcb_error;
         }
 
     }
@@ -699,7 +704,7 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
                 else if( PA_STREAM_FAILED == l_SState ||
                          PA_STREAM_TERMINATED == l_SState )
                 {
-                    goto error;
+                    goto startstreamcb_error;
                 }
             }
 
@@ -714,7 +719,7 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
                 else if( PA_STREAM_FAILED == l_SState ||
                          PA_STREAM_TERMINATED == l_SState )
                 {
-                    goto error;
+                    goto startstreamcb_error;
                 }
             }
 
@@ -732,7 +737,7 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
             {
                 PA_DEBUG( ("Portaudio %s: Can't connect streams!\n",
                           __FUNCTION__) );
-                goto error;
+                goto startstreamcb_error;
             }
 
             PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
@@ -741,21 +746,23 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
         }
 
     }
-
     else
     {
-        goto error;
+        PA_DEBUG( ("Portaudio %s: Streams not initialized!\n",
+                  __FUNCTION__) );
+        goto startstreamcb_error;
     }
 
     /* Make sure we pass no error on intialize */
     result = paNoError;
 
-    /* Allways unlock.. so we don't get locked */
-  end:
+    /* Allways unlock.. so we don't get locked */  
+  startstreamcb_end:
     PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
     return result;
-  error:
 
+  error:
+  startstreamcb_error:
     if( l_iPlaybackStreamStarted || l_iRecordStreamStarted )
     {
         PaPulseAudio_AbortStreamCb( stream );
@@ -765,7 +772,7 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
     stream->isStopped = 1;
     result = paNotInitialized;
 
-    goto end;
+    goto startstreamcb_end;
 }
 
 PaError RequestStop( PaPulseAudio_Stream * stream,
@@ -802,7 +809,7 @@ PaError RequestStop( PaPulseAudio_Stream * stream,
         l_ptrOperation = NULL;
     }
 
-  error:
+  requeststop_error:
     PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
     stream->isActive = 0;
     stream->isStopped = 1;

@@ -951,7 +951,7 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
     if( !stream )
     {
         result = paInsufficientMemory;
-        goto error;
+        goto openstream_error;
     }
 
     /* Allocate memory for source and sink names. */
@@ -963,13 +963,13 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
     if ( !stream->sourceStreamName || !stream->sinkStreamName )
     {
         result = paInsufficientMemory;
-        goto error;
+        goto openstream_error;
     }
 
     /* Copy initial stream names to memory. */
     memcpy( stream->sourceStreamName, defaultSourceStreamName, sizeof(defaultSourceStreamName) );
     memcpy( stream->sinkStreamName, defaultSinkStreamName, sizeof(defaultSinkStreamName) );
- 
+
     stream->isActive = 0;
     stream->isStopped = 1;
 
@@ -996,7 +996,7 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
         if( inputParameters->device == paUseHostApiSpecificDeviceSpecification )
         {
             result = paInvalidDevice;
-            goto error;
+            goto openstream_error;
         }
 
         /* check that input device can support inputChannelCount */
@@ -1004,7 +1004,7 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
             hostApi->deviceInfos[inputParameters->device]->maxInputChannels )
         {
             result = paInvalidChannelCount;
-            goto error;
+            goto openstream_error;
         }
 
         /* validate inputStreamInfo */
@@ -1012,7 +1012,7 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
         {
             /* this implementation doesn't use custom stream info */
             result = paIncompatibleHostApiSpecificStreamInfo;
-            goto error;
+            goto openstream_error;
         }
 
         hostInputSampleFormat =
@@ -1027,7 +1027,7 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
 
         if( result != paNoError )
         {
-            goto error;
+            goto openstream_error;
         }
 
         stream->inSampleSpec.rate = sampleRate;
@@ -1039,7 +1039,7 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
             PA_DEBUG( ("Portaudio %s: Invalid input audio spec!\n",
                       __FUNCTION__) );
             result = paUnanticipatedHostError; /* should have been caught above */
-            goto error;
+            goto openstream_error;
         }
 
         stream->inStream =
@@ -1077,7 +1077,7 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
                                                           stream->inputFrameSize );
             if( result != paNoError )
             {
-                goto error;
+                goto openstream_error;
             }
         }
 
@@ -1100,7 +1100,7 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
         if( outputParameters->device == paUseHostApiSpecificDeviceSpecification )
         {
             result = paInvalidDevice;
-            goto error;
+            goto openstream_error;
         }
 
         /* check that output device can support inputChannelCount */
@@ -1108,14 +1108,14 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
             hostApi->deviceInfos[outputParameters->device]->maxOutputChannels )
         {
             result = paInvalidChannelCount;
-            goto error;
+            goto openstream_error;
         }
 
         /* validate outputStreamInfo */
         if( outputParameters->hostApiSpecificStreamInfo )
         {
             result = paIncompatibleHostApiSpecificStreamInfo;   /* this implementation doesn't use custom stream info */
-            goto error;
+            goto openstream_error;
         }
 
         /* IMPLEMENT ME - establish which  host formats are available */
@@ -1133,7 +1133,7 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
 
         if( result != paNoError )
         {
-            goto error;
+            goto openstream_error;
         }
 
         stream->outSampleSpec.rate = sampleRate;
@@ -1152,7 +1152,7 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
             PA_DEBUG( ("Portaudio %s: Invalid audio spec for output!\n",
                       __FUNCTION__) );
             result = paUnanticipatedHostError; /* should have been caught above */
-            goto error;
+            goto openstream_error;
         }
 
         stream->outStream =
@@ -1192,7 +1192,7 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
                                                           stream->outputFrameSize );
             if( result != paNoError )
             {
-                goto error;
+                goto openstream_error;
             }
         }
 
@@ -1204,7 +1204,6 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
         outputChannelCount = 0;
         outputSampleFormat = hostOutputSampleFormat = paFloat32;
     }
-
 
     stream->hostapi = l_ptrPulseAudioHostApi;
     stream->context = l_ptrPulseAudioHostApi->context;
@@ -1251,7 +1250,7 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
 
     if( result != paNoError )
     {
-        goto error;
+        goto openstream_error;
     }
 
     /* inputLatency is specified in _seconds_ */
@@ -1271,11 +1270,11 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
 
     *s = (PaStream *) stream;
 
+  openstream_end:
     PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
     return result;
 
-  error:
-    PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
+  openstream_error:
 
     if( stream )
     {
@@ -1284,7 +1283,7 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
         PaUtil_FreeMemory(stream);
     }
 
-    return result;
+  goto openstream_end;
 }
 
 PaError IsStreamStopped( PaStream * s )
