@@ -416,6 +416,7 @@ void PaPulseAudio_SourceListCb( pa_context * c,
 void PaPulseAudio_StreamStateCb( pa_stream * s,
                                  void *userdata )
 {
+    PaPulseAudio_Stream *l_ptrStream = (PaPulseAudio_Stream *) userdata;
     const pa_buffer_attr *l_SBufferAttr = NULL;
     /* If you need debug pring enable these
      * char cmt[PA_CHANNEL_MAP_SNPRINT_MAX], sst[PA_SAMPLE_SPEC_SNPRINT_MAX];
@@ -463,6 +464,11 @@ void PaPulseAudio_StreamStateCb( pa_stream * s,
                       pa_strerror( pa_context_errno( pa_stream_get_context( s ) ) ) ) );
 
             break;
+    }
+
+    if (l_ptrStream->mainloop) {
+        pa_threaded_mainloop_signal( l_ptrStream->mainloop,
+                                     0 );
     }
 }
 
@@ -1060,13 +1066,13 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
         {
             pa_stream_set_state_callback( stream->inStream,
                                           PaPulseAudio_StreamStateCb,
-                                          NULL);
+                                          stream );
             pa_stream_set_started_callback( stream->inStream,
                                             PaPulseAudio_StreamStartedCb,
-                                            NULL );
+                                            stream );
             pa_stream_set_read_callback( stream->inStream,
                                          PaPulseAudio_StreamRecordCb,
-                                         stream);
+                                         stream );
 
         }
 
@@ -1173,10 +1179,10 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
         {
             pa_stream_set_state_callback( stream->outStream,
                                           PaPulseAudio_StreamStateCb,
-                                          NULL );
+                                          stream );
             pa_stream_set_started_callback( stream->outStream,
                                             PaPulseAudio_StreamStartedCb,
-                                            NULL );
+                                            stream );
 
             /* If we use callback then use callback in PaPulseAudio_ */
             if( streamCallback )
