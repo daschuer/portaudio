@@ -1,4 +1,3 @@
-
 /*
  * PulseAudio host to play natively in Linux based systems without
  * ALSA emulation
@@ -411,7 +410,7 @@ PaError PaPulseAudio_CloseStreamCb( PaStream * s )
     if( stream->outStream != NULL
         && pa_stream_get_state( stream->outStream ) == PA_STREAM_READY )
     {
-        pa_threaded_mainloop_lock(stream->mainloop);
+        PaPulseAudio_Lock(stream->mainloop);
 
         /* Then we cancel all writing (if there is any)
          *  and wait for disconnetion (TERMINATION) which
@@ -420,20 +419,20 @@ PaError PaPulseAudio_CloseStreamCb( PaStream * s )
         pa_stream_cancel_write(stream->outStream);
         pa_stream_disconnect(stream->outStream);
 
-        pa_threaded_mainloop_unlock(stream->mainloop);
+        PaPulseAudio_UnLock(stream->mainloop);
     }
 
     if( stream->inStream != NULL
         && pa_stream_get_state( stream->inStream ) == PA_STREAM_READY )
     {
-        pa_threaded_mainloop_lock( stream->mainloop );
+        PaPulseAudio_Lock( stream->mainloop );
 
         /* Then we disconnect stream and wait for
          * Termination
          */
         pa_stream_disconnect( stream->inStream );
 
-        pa_threaded_mainloop_unlock( stream->mainloop );
+        PaPulseAudio_UnLock( stream->mainloop );
 
     }
 
@@ -495,7 +494,7 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
     pa_operation *l_ptrOperation = NULL;
     int l_iLoop = 0;
 
-    pa_threaded_mainloop_lock( l_ptrPulseAudioHostApi->mainloop );
+    PaPulseAudio_Lock( l_ptrPulseAudioHostApi->mainloop );
 
     /* Ready the processor */
     PaUtil_ResetBufferProcessor( &stream->bufferProcessor );
@@ -678,7 +677,7 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
 
     }
 
-    pa_threaded_mainloop_unlock( l_ptrPulseAudioHostApi->mainloop );
+    PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
 
     if( stream->outStream != NULL
         || stream->inStream != NULL )
@@ -688,7 +687,7 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
 
         while( 1 )
         {
-            pa_threaded_mainloop_lock( l_ptrPulseAudioHostApi->mainloop );
+            PaPulseAudio_Lock( l_ptrPulseAudioHostApi->mainloop );
             if( stream->outStream != NULL )
             {
                 l_SState = pa_stream_get_state( stream->outStream );
@@ -736,7 +735,7 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
                 goto error;
             }
 
-            pa_threaded_mainloop_unlock( l_ptrPulseAudioHostApi->mainloop );
+            PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
 
             usleep(10000);
         }
@@ -753,7 +752,7 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
 
     /* Allways unlock.. so we don't get locked */
   end:
-    pa_threaded_mainloop_unlock( l_ptrPulseAudioHostApi->mainloop );
+    PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
     return result;
   error:
 
@@ -776,7 +775,7 @@ PaError RequestStop( PaPulseAudio_Stream * stream,
     PaPulseAudio_HostApiRepresentation *l_ptrPulseAudioHostApi = stream->hostapi;
     pa_operation *l_ptrOperation = NULL;
 
-    pa_threaded_mainloop_lock( l_ptrPulseAudioHostApi->mainloop );
+    PaPulseAudio_Lock( l_ptrPulseAudioHostApi->mainloop );
 
     /* Wait for stream to be stopped */
     stream->isActive = 0;
@@ -804,7 +803,7 @@ PaError RequestStop( PaPulseAudio_Stream * stream,
     }
 
   error:
-    pa_threaded_mainloop_unlock( l_ptrPulseAudioHostApi->mainloop );
+    PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
     stream->isActive = 0;
     stream->isStopped = 1;
 

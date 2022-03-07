@@ -3,7 +3,7 @@
  * PulseAudio host to play natively in Linux based systems without
  * ALSA emulation
  *
- * Copyright (c) 2014-2020 Tuukka Pasanen <tuukka.pasanen@ilmi.fi>
+ * Copyright (c) 2014-2022 Tuukka Pasanen <tuukka.pasanen@ilmi.fi>
  * Copyright (c) 2016 Sqweek
  * Copyright (c) 2020 Daniel Schürmann
  *
@@ -532,7 +532,7 @@ PaError PaPulseAudio_Initialize( PaUtilHostApiRepresentation ** hostApi,
     (*hostApi)->info.defaultOutputDevice = paNoDevice;
 
     /* Connect to server */
-    pa_threaded_mainloop_lock( l_ptrPulseAudioHostApi->mainloop );
+    PaPulseAudio_Lock( l_ptrPulseAudioHostApi->mainloop );
     l_iRtn = pa_context_connect( l_ptrPulseAudioHostApi->context,
                                  NULL,
                                  0,
@@ -543,7 +543,7 @@ PaError PaPulseAudio_Initialize( PaUtilHostApiRepresentation ** hostApi,
         PA_PULSEAUDIO_SET_LAST_HOST_ERROR( 0,
                                            "PulseAudio_Initialize: Can't connect to server");
         result = paNotInitialized;
-        pa_threaded_mainloop_unlock( l_ptrPulseAudioHostApi->mainloop );
+        PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
         goto error;
     }
 
@@ -713,7 +713,7 @@ PaError PaPulseAudio_Initialize( PaUtilHostApiRepresentation ** hostApi,
                                       PaPulseAudio_GetStreamReadAvailableBlock,
                                       PaPulseAudio_GetStreamWriteAvailableBlock );
 
-    pa_threaded_mainloop_unlock( l_ptrPulseAudioHostApi->mainloop );
+    PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
     return result;
 
   error:
@@ -730,7 +730,7 @@ PaError PaPulseAudio_Initialize( PaUtilHostApiRepresentation ** hostApi,
         l_ptrPulseAudioHostApi = NULL;
     }
 
-    pa_threaded_mainloop_unlock( l_ptrPulseAudioHostApi->mainloop );
+    PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
     return result;
 }
 
@@ -746,9 +746,9 @@ void Terminate( struct PaUtilHostApiRepresentation *hostApi )
         PaUtil_DestroyAllocationGroup( l_ptrPulseAudioHostApi->allocations );
     }
 
-    pa_threaded_mainloop_lock( l_ptrPulseAudioHostApi->mainloop );
+    PaPulseAudio_Lock( l_ptrPulseAudioHostApi->mainloop );
     pa_context_disconnect( l_ptrPulseAudioHostApi->context );
-    pa_threaded_mainloop_unlock( l_ptrPulseAudioHostApi->mainloop );
+    PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
 
     PaPulseAudio_Free( l_ptrPulseAudioHostApi );
 }
@@ -944,7 +944,7 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
     }
 
 
-    pa_threaded_mainloop_lock(l_ptrPulseAudioHostApi->mainloop);
+    PaPulseAudio_Lock(l_ptrPulseAudioHostApi->mainloop);
     stream =
         (PaPulseAudio_Stream *) PaUtil_AllocateMemory( sizeof( PaPulseAudio_Stream ) );
 
@@ -1229,7 +1229,6 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
                                       sampleRate
                                     );
 
-
     /* we assume a fixed host buffer size in this example, but the buffer processor
      * can also support bounded and unknown host buffer sizes by passing
      * paUtilBoundedHostBufferSize or paUtilUnknownHostBufferSize instead of
@@ -1272,11 +1271,11 @@ PaError OpenStream( struct PaUtilHostApiRepresentation *hostApi,
 
     *s = (PaStream *) stream;
 
-    pa_threaded_mainloop_unlock( l_ptrPulseAudioHostApi->mainloop );
+    PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
     return result;
 
   error:
-    pa_threaded_mainloop_unlock( l_ptrPulseAudioHostApi->mainloop );
+    PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
 
     if( stream )
     {
@@ -1309,7 +1308,7 @@ PaTime GetStreamTime( PaStream * s )
     pa_usec_t l_lUSec = 0;
     pa_operation *l_ptrOperation;
 
-    pa_threaded_mainloop_lock( l_ptrPulseAudioHostApi->mainloop );
+    PaPulseAudio_Lock( l_ptrPulseAudioHostApi->mainloop );
 
     if( pa_stream_get_time( stream->outStream, &stream->outStreamTime ) !=
         -PA_ERR_NODATA )
@@ -1320,7 +1319,7 @@ PaTime GetStreamTime( PaStream * s )
         stream->outStreamTime = 0;
     }
 
-    pa_threaded_mainloop_unlock( l_ptrPulseAudioHostApi->mainloop );
+    PaPulseAudio_UnLock( l_ptrPulseAudioHostApi->mainloop );
     return ((float) stream->outStreamTime / (float) 1000000);
 }
 
@@ -1353,11 +1352,11 @@ PaError PaPulseAudio_RenameSource( PaStream *s, const char *streamName )
     }
 
     /* Reallocate stream name in memory. */
-    pa_threaded_mainloop_lock( stream->mainloop );
+    PaPulseAudio_Lock( stream->mainloop );
     char *newStreamName = (char*)PaUtil_AllocateMemory(strnlen(streamName, PAPULSEAUDIO_MAX_DEVICENAME) + 1);
     if ( !newStreamName )
     {
-        pa_threaded_mainloop_unlock( stream->mainloop );
+        PaPulseAudio_UnLock( stream->mainloop );
         return paInsufficientMemory;
     }
     snprintf(newStreamName, strnlen(streamName, PAPULSEAUDIO_MAX_DEVICENAME) + 1, "%s", streamName);
@@ -1366,7 +1365,7 @@ PaError PaPulseAudio_RenameSource( PaStream *s, const char *streamName )
     stream->sourceStreamName = newStreamName;
 
     op = pa_stream_set_name( stream->inStream, streamName, RenameStreamCb, stream );
-    pa_threaded_mainloop_unlock( stream->mainloop );
+    PaPulseAudio_UnLock( stream->mainloop );
 
     /* Wait for completion. */
     while (pa_operation_get_state( op ) == PA_OPERATION_RUNNING)
@@ -1382,27 +1381,27 @@ PaError PaPulseAudio_RenameSink( PaStream *s, const char *streamName )
     PaPulseAudio_Stream *stream = (PaPulseAudio_Stream *) s;
     PaError result = paNoError;
     pa_operation *op = NULL;
-    
+
     if ( stream->outStream == NULL )
     {
         return paInvalidDevice;
     }
 
     /* Reallocate stream name in memory. */
-    pa_threaded_mainloop_lock( stream->mainloop );
+    PaPulseAudio_Lock( stream->mainloop );
     char *newStreamName = (char*)PaUtil_AllocateMemory(strnlen(streamName, PAPULSEAUDIO_MAX_DEVICENAME) + 1);
     if ( !newStreamName )
     {
-        pa_threaded_mainloop_unlock( stream->mainloop );
+        PaPulseAudio_UnLock( stream->mainloop );
         return paInsufficientMemory;
     }
     snprintf(newStreamName, strnlen(streamName, PAPULSEAUDIO_MAX_DEVICENAME) + 1, "%s", streamName);
 
     PaUtil_FreeMemory( stream->sinkStreamName );
     stream->sinkStreamName = newStreamName;
-    
+
     op = pa_stream_set_name( stream->outStream, streamName, RenameStreamCb, stream );
-    pa_threaded_mainloop_unlock( stream->mainloop );
+    PaPulseAudio_UnLock( stream->mainloop );
 
     /* Wait for completion. */
     while (pa_operation_get_state( op ) == PA_OPERATION_RUNNING)

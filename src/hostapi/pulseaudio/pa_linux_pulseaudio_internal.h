@@ -3,7 +3,7 @@
  * PulseAudio host to play natively in Linux based systems without
  * ALSA emulation
  *
- * Copyright (c) 2014-2020 Tuukka Pasanen <tuukka.pasanen@ilmi.fi>
+ * Copyright (c) 2014-2022 Tuukka Pasanen <tuukka.pasanen@ilmi.fi>
  * Copyright (c) 2016 Sqweek
  *
  * Based on the Open Source API proposed by Ross Bencina
@@ -183,6 +183,11 @@ PaPulseAudio_Stream;
     { \
             return paStreamIsStopped; \
     }
+
+void PaPulseAudio_Lock( pa_threaded_mainloop *mainloop );
+
+void PaPulseAudio_UnLock( pa_threaded_mainloop *mainloop );
+
 PaError PaPulseAudio_Initialize( PaUtilHostApiRepresentation ** hostApi,
                                  PaHostApiIndex index );
 
