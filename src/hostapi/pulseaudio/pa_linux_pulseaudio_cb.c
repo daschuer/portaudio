@@ -703,7 +703,7 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
                 }
             }
 
-            else if( stream->inStream != NULL )
+            if( stream->inStream != NULL )
             {
                 l_SState = pa_stream_get_state( stream->inStream );
                 if( PA_STREAM_READY == l_SState &&
@@ -717,14 +717,9 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
                     goto error;
                 }
             }
-            else
-            {
-                goto error;
-            }
 
-            if( (l_iPlaybackStreamStarted && stream->inStream == NULL) ||
-                ((l_iPlaybackStreamStarted && l_iRecordStreamStarted) &&
-                (stream->inStream != NULL && stream->outStream != NULL)) )
+            if( (l_iPlaybackStreamStarted || stream->outStream == NULL) && 
+                (l_iRecordStreamStarted || stream->inStream == NULL) )
             {
                 stream->isActive = 1;
                 stream->isStopped = 0;
