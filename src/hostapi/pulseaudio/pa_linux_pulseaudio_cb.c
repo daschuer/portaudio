@@ -550,7 +550,7 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
     goto startstreamcb_end;
 }
 
-PaError RequestStop( PaPulseAudio_Stream * stream,
+static PaError RequestStop( PaPulseAudio_Stream * stream,
                      int abort )
 {
     PaError result = paNoError;
